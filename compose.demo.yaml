@@ -7,8 +7,11 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
   db:
     image: mariadb:10.11
+    networks:
+      - municipalidad-red
     environment:
       MARIADB_DATABASE: municipalidad_yau
       MARIADB_USER: "${DB_USER:-app_yau}"
@@ -24,5 +27,6 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+
 volumes:
   yau_demo:
