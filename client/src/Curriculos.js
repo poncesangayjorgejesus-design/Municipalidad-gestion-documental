@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import RevisionCurriculo from './RevisionCurriculo';
+import FiltroCurriculos from './FiltroCurriculos';
 
 const ruta = '/api/personal/curriculos';
 
@@ -98,121 +99,129 @@ export default function Curriculos({ alVencerSesion }) {
     }
   }
 
-  if (postulacionAbierta !== null) {
-    return (
-      <RevisionCurriculo
-        key={postulacionAbierta}
-        id={postulacionAbierta}
-        alVolver={() => setPostulacionAbierta(null)}
-        alVencerSesion={alVencerSesion}
-      />
-    );
-  }
-
   return (
     <>
-      <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
-        <h1 className="h3 mb-0">Revisión de currículos</h1>
-        <button
-          className="btn btn-outline-secondary"
-          type="button"
-          disabled={cargando || guardando}
-          onClick={actualizar}
-        >
-          <i className="bi bi-arrow-clockwise me-2" aria-hidden="true" />
-          Actualizar
-        </button>
-      </div>
-
-      {cargando && (
-        <p className="text-body-secondary" role="status">Cargando postulaciones…</p>
+      {postulacionAbierta !== null && (
+        <RevisionCurriculo
+          key={postulacionAbierta}
+          id={postulacionAbierta}
+          alVolver={() => setPostulacionAbierta(null)}
+          alVencerSesion={alVencerSesion}
+        />
       )}
-      {errorCarga && <p className="alert alert-danger" role="alert">{errorCarga}</p>}
-
-      {codigoNuevo && (
-        <p className="alert alert-success" role="status">
-          Postulación registrada. Código <code>{codigoNuevo}</code>
-        </p>
-      )}
-
-      {datos && (
-        <div className="row g-4">
-          <div className="col-lg-5">
-            <section className="card portada-yau shadow-sm">
-              <div className="card-body p-3 p-md-4">
-                <h2 className="h5 mb-3">Registrar postulación ficticia</h2>
-
-                {datos.convocatorias.length === 0 ? (
-                  <p className="text-body-secondary mb-0">No hay convocatorias disponibles.</p>
-                ) : (
-                  <form onSubmit={registrar}>
-                    <fieldset disabled={cargando || guardando || Boolean(errorCarga)}>
-                      <label className="form-label" htmlFor="convocatoria">
-                        Convocatoria
-                      </label>
-                      <select
-                        className="form-select mb-3"
-                        id="convocatoria"
-                        name="convocatoria"
-                        defaultValue=""
-                        required
-                      >
-                        <option value="" disabled>Selecciona una convocatoria</option>
-                        {datos.convocatorias.map((item) => (
-                          <option key={item.id} value={item.id}>
-                            {item.codigo} · {item.puesto}
-                          </option>
-                        ))}
-                      </select>
-
-                      <button className="btn btn-primary" type="submit">
-                        {guardando ? 'Registrando…' : 'Registrar postulación'}
-                      </button>
-                    </fieldset>
-                  </form>
-                )}
-
-                {errorRegistro && (
-                  <p className="alert alert-danger mt-3 mb-0" role="alert">{errorRegistro}</p>
-                )}
-              </div>
-            </section>
-          </div>
-
-          <div className="col-lg-7">
-            <section className="card portada-yau shadow-sm">
-              <div className="card-body p-3 p-md-4">
-                <h2 className="h5 mb-3">Postulaciones registradas</h2>
-
-                {datos.postulaciones.length === 0 ? (
-                  <p className="text-body-secondary mb-0">
-                    Todavía no hay postulaciones registradas.
-                  </p>
-                ) : (
-                  <ul className="list-group list-group-flush">
-                    {datos.postulaciones.map((postulacion) => (
-                      <li
-                        className="list-group-item px-0 d-flex flex-wrap align-items-center justify-content-between gap-2"
-                        key={postulacion.id}
-                      >
-                        <button
-                          className="btn btn-link p-0 text-start fw-semibold"
-                          type="button"
-                          disabled={guardando}
-                          onClick={() => setPostulacionAbierta(postulacion.id)}
-                        >
-                          {postulacion.puesto}
-                        </button>
-                        <code>{postulacion.codigo}</code>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </section>
-          </div>
+      <div hidden={postulacionAbierta !== null}>
+        <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+          <h1 className="h3 mb-0">Revisión de currículos</h1>
+          <button
+            className="btn btn-outline-secondary"
+            type="button"
+            disabled={cargando || guardando}
+            onClick={actualizar}
+          >
+            <i className="bi bi-arrow-clockwise me-2" aria-hidden="true" />
+            Actualizar
+          </button>
         </div>
-      )}
+
+        {cargando && (
+          <p className="text-body-secondary" role="status">Cargando postulaciones…</p>
+        )}
+        {errorCarga && <p className="alert alert-danger" role="alert">{errorCarga}</p>}
+
+        {codigoNuevo && (
+          <p className="alert alert-success" role="status">
+            Postulación registrada. Código <code>{codigoNuevo}</code>
+          </p>
+        )}
+
+        {datos && (
+          <FiltroCurriculos
+            convocatorias={datos.convocatorias}
+            alVencerSesion={alVencerSesion}
+            alAbrirPostulacion={setPostulacionAbierta}
+            alCargarArchivos={actualizar}
+          />
+        )}
+
+        {datos && (
+          <div className="row g-4">
+            <div className="col-lg-5">
+              <section className="card portada-yau shadow-sm">
+                <div className="card-body p-3 p-md-4">
+                  <h2 className="h5 mb-3">Registrar postulación ficticia</h2>
+
+                  {datos.convocatorias.length === 0 ? (
+                    <p className="text-body-secondary mb-0">No hay convocatorias disponibles.</p>
+                  ) : (
+                    <form onSubmit={registrar}>
+                      <fieldset disabled={cargando || guardando || Boolean(errorCarga)}>
+                        <label className="form-label" htmlFor="convocatoria">
+                          Convocatoria
+                        </label>
+                        <select
+                          className="form-select mb-3"
+                          id="convocatoria"
+                          name="convocatoria"
+                          defaultValue=""
+                          required
+                        >
+                          <option value="" disabled>Selecciona una convocatoria</option>
+                          {datos.convocatorias.map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {item.codigo} · {item.puesto}
+                            </option>
+                          ))}
+                        </select>
+
+                        <button className="btn btn-primary" type="submit">
+                          {guardando ? 'Registrando…' : 'Registrar postulación'}
+                        </button>
+                      </fieldset>
+                    </form>
+                  )}
+
+                  {errorRegistro && (
+                    <p className="alert alert-danger mt-3 mb-0" role="alert">{errorRegistro}</p>
+                  )}
+                </div>
+              </section>
+            </div>
+
+            <div className="col-lg-7">
+              <section className="card portada-yau shadow-sm">
+                <div className="card-body p-3 p-md-4">
+                  <h2 className="h5 mb-3">Postulaciones recientes</h2>
+
+                  {datos.postulaciones.length === 0 ? (
+                    <p className="text-body-secondary mb-0">
+                      Todavía no hay postulaciones registradas.
+                    </p>
+                  ) : (
+                    <ul className="list-group list-group-flush overflow-auto" style={{ maxHeight: '22rem' }} tabIndex={0}>
+                      {datos.postulaciones.map((postulacion) => (
+                        <li
+                          className="list-group-item px-0 d-flex flex-wrap align-items-center justify-content-between gap-2"
+                          key={postulacion.id}
+                        >
+                          <button
+                            className="btn btn-link p-0 text-start fw-semibold"
+                            type="button"
+                            disabled={guardando}
+                            onClick={() => setPostulacionAbierta(postulacion.id)}
+                          >
+                            {postulacion.puesto}
+                          </button>
+                          <code>{postulacion.codigo}</code>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </section>
+            </div>
+          </div>
+        )}
+      </div>
     </>
   );
 }

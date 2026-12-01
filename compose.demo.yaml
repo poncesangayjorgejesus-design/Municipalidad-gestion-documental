@@ -22,6 +22,7 @@ services:
       - ./database/01_esquema.sql:/docker-entrypoint-initdb.d/01_esquema.sql:ro
       - ./database/02_catalogos.sql:/docker-entrypoint-initdb.d/02_catalogos.sql:ro
       - ./database/04_datos_demo.sql:/docker-entrypoint-initdb.d/04_datos_demo.sql:ro
+      - ./database/05_curriculos_lotes.sql:/docker-entrypoint-initdb.d/05_curriculos_lotes.sql:ro
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 5s

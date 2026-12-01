@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { filas, transaccion } from './db.js';
 import { orientarCurriculo, versionModelo } from './modelos.js';
 import { entero, ErrorHttp, identificador, texto } from './validacion.js';
+import { lotesCurriculos } from './lotes-cv.js';
 
 const resultadosValidos = new Set(['cumple', 'falta', 'ilegible']);
 
@@ -24,8 +25,16 @@ async function evaluar(base, id, entrada) {
   return { requisitos, resultados, probabilidad: orientarCurriculo(resultados) };
 }
 
+async function crearPostulacion(base, convocatoriaId) {
+  const codigo = randomBytes(6).toString('hex');
+  const alta = await filas(base, 'INSERT INTO postulaciones (convocatoria_id, codigo) VALUES (?, ?)',
+    [convocatoriaId, codigo]);
+  return { id: String(alta.insertId), codigo };
+}
+
 export function curriculos(base) {
   const router = Router();
+  router.use('/lotes', lotesCurriculos(base, crearPostulacion));
 
   router.get('/', async (_req, res) => {
     const convocatorias = await filas(base, 'SELECT id, codigo, puesto FROM convocatorias ORDER BY id DESC');
@@ -34,14 +43,11 @@ export function curriculos(base) {
     res.json({ convocatorias, postulaciones });
   });
 
-    router.post('/', async (req, res) => {
+  router.post('/', async (req, res) => {
     const convocatoriaId = entero(req.body?.convocatoria_id, 1, 65535, 'Convocatoria');
     const [convocatoria] = await filas(base, 'SELECT id FROM convocatorias WHERE id = ?', [convocatoriaId]);
     if (!convocatoria) throw new ErrorHttp(400, 'Selecciona una convocatoria válida.');
-    const codigo = randomBytes(6).toString('hex');
-    const alta = await filas(base, 'INSERT INTO postulaciones (convocatoria_id, codigo) VALUES (?, ?)',
-      [convocatoriaId, codigo]);
-    res.status(201).json({ id: String(alta.insertId), codigo });
+    res.status(201).json(await crearPostulacion(base, convocatoriaId));
   });
 
   router.get('/:id', async (req, res) => {

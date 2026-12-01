@@ -13,6 +13,29 @@ El sistema reúne en un portal web el registro de trámites municipales, la cons
 
 El área del personal requiere una sesión. La consulta ciudadana se abre desde el mismo portal.
 
+## Cargar y filtrar currículos
+
+1. Entra a **Acceso del personal → Currículos** y abre **Crear lote y elegir criterios**.
+2. Selecciona la convocatoria, nombra el lote y marca los requisitos que quieres buscar. Puedes ingresar frases equivalentes separadas por comas. Por ejemplo, en **Experiencia administrativa acreditada** puedes buscar «asistente administrativo, gestión documental». Si dejas el campo vacío, el sistema busca el nombre exacto del requisito.
+3. Agrega palabras clave independientes, por ejemplo «Excel, atención al público». Puedes marcar un requisito como opcional o exigir todas las palabras adicionales. Guarda los criterios antes de cargar los PDF.
+4. Selecciona varios PDF y pulsa **Cargar y filtrar**. Cada lote admite hasta **250 archivos**, de hasta **5 MB** cada uno. Los archivos se procesan uno por uno. Si se corta la carga, abre el mismo lote y vuelve a seleccionar los PDF para continuar. Los archivos idénticos que ya se guardaron en ese lote se cuentan como duplicados.
+5. Filtra por resultado y abre el detalle para ver las palabras encontradas y los criterios sin coincidencia. Puedes descargar el PDF o pulsar **Revisar** para abrir la ficha de la postulación.
+
+El filtro busca palabras y frases en el texto de los PDF, pasando por alto las tildes y las diferencias entre mayúsculas y minúsculas. Un PDF escaneado sin capa de texto pasa a **Revisión manual**. Los PDF inválidos o protegidos con contraseña se informan por archivo. Las coincidencias son un apoyo documental. La acreditación de cada requisito y la decisión final se registran en la revisión del personal.
+
+### Actualizar una base existente
+
+El modo Docker demo aplica la migración de forma automática al inicializar una base nueva. Si ya tenías una base, conserva sus datos y aplica una vez `database/05_curriculos_lotes.sql`.
+
+Si usabas el contenedor de base de la demostración, ejecuta desde la raíz del ZIP actualizado:
+
+```powershell
+docker compose -f compose.yaml -f compose.demo.yaml up -d --build
+docker compose -f compose.yaml -f compose.demo.yaml exec -T db sh -c 'MYSQL_PWD="$MARIADB_PASSWORD" mariadb -u "$MARIADB_USER" "$MARIADB_DATABASE" < /docker-entrypoint-initdb.d/05_curriculos_lotes.sql'
+```
+
+Si usas XAMPP u otro servidor MariaDB, abre la base del proyecto en phpMyAdmin e importa `05_curriculos_lotes.sql` con una cuenta que pueda crear tablas. Docker incorpora `pdftotext` al reconstruir la imagen. Al ejecutar Node.js fuera de Docker, instala Poppler y agrega `pdftotext` al PATH o indica la ruta de su ejecutable en `PDFTOTEXT_PATH`.
+
 ## Arquitectura y tecnologías
 
 ```mermaid
@@ -24,7 +47,7 @@ flowchart LR
 
 - **Cliente.** React y Bootstrap presentan los formularios, tablas y avisos. Las llamadas al servidor usan rutas relativas bajo `/api`.
 - **Servidor.** Node.js y Express validan las solicitudes, gestionan la sesión del personal, consultan MariaDB y ejecutan las predicciones. Los cambios de estado generan avisos en vivo mediante eventos del servidor (SSE).
-- **Datos.** MariaDB usa un esquema de 16 tablas en tercera forma normal. Los catálogos, expedientes, estados, historial, avisos y postulaciones se relacionan mediante claves.
+- **Datos.** MariaDB usa un esquema de 18 tablas en tercera forma normal. Los catálogos, expedientes, estados, historial, avisos y postulaciones se relacionan mediante claves.
 - **Ejecución.** Docker Compose puede levantar la aplicación y la base de demostración. También permite usar MariaDB de XAMPP como base externa.
 
 ## Estructura del proyecto
@@ -39,13 +62,13 @@ flowchart LR
 | `compose.yaml` | Servicio web y conexión a la base externa. |
 | `compose.demo.yaml` | Configuración adicional para levantar MariaDB con datos ficticios. |
 | `.env.example` | Plantilla de configuración local del proyecto. |
-| `documentacion/` | Informe, diagramas, catálogo de demostración y contrato de la API. |
+| `documentacion/` | Informe, diagramas, catálogo de demostración y contrato de la API del paquete académico de referencia. |
 
 ## Inicio rápido con Docker
 
 **Requisitos.** Docker Desktop abierto en modo contenedores Linux. En Windows, ejecuta los comandos desde PowerShell, en la carpeta que contiene `compose.yaml`, `client/` y `server/`.
 
-1. Abre PowerShell en la raíz del proyecto e inicia el modo de demostración.
+1. Abre PowerShell en la raíz del proyecto. Si la red `municipalidad-red` aún no existe, créala con `docker network create municipalidad-red`. Después inicia el modo de demostración.
 
    ```powershell
    docker compose -f compose.yaml -f compose.demo.yaml up -d --build
@@ -98,8 +121,9 @@ Usa esta opción si quieres administrar la base con phpMyAdmin. Si el modo demo 
    | 2 | `database/02_catalogos.sql` | Carga tipos de trámite, estados, transiciones y otros catálogos. |
    | 3 | `database/03_usuario_demo.sql` | Prepara la cuenta de MariaDB que usa el servidor. |
    | 4 | `database/04_datos_demo.sql` | Carga expedientes y postulaciones ficticias. Es opcional. |
+   | 5 | `database/05_curriculos_lotes.sql` | Crea las tablas para los lotes y sus PDF. Selecciona la base del proyecto antes de importar. |
 
-3. Crea `.env` si falta. Usa `DB_HOST=host.docker.internal` con Docker Desktop y revisa que `DB_PORT` coincida con el puerto de MySQL en XAMPP. `DB_USER` y `DB_PASSWORD` deben coincidir con la cuenta preparada en MariaDB. Si esa cuenta ya existía, comprueba su contraseña vigente.
+3. Crea `.env` si falta. En `compose.yaml`, cambia `DB_HOST` del servicio `web` a `host.docker.internal` y ajusta `DB_PORT` al puerto de MySQL en XAMPP. `DB_USER` y `DB_PASSWORD` deben coincidir con la cuenta preparada en MariaDB. Si esa cuenta ya existía, comprueba su contraseña vigente.
 4. Desde la raíz ejecuta:
 
    ```powershell
@@ -141,17 +165,19 @@ Para trabajar desde VS Code, usa Node.js 24 y una instancia de MariaDB con los S
 ```powershell
 cd server
 npm.cmd ci
+$env:PORT = '5000'
 node --env-file=../.env --watch src/index.js
 ```
 
-En otra terminal, desde la raíz, elige el comando según los scripts de tu copia del cliente.
+Abre otra terminal desde la raíz del repositorio para iniciar el cliente.
 
-| Copia del cliente | Comando después de `cd client` y `npm.cmd ci` | Conexión con la API |
-| --- | --- | --- |
-| ZIP completo con Vite | `npm.cmd run dev` | Vite usa `127.0.0.1:8000` por defecto. Abre la URL que imprime la terminal. |
-| Rama `integrante-1-cliente` con `react-scripts` | `npm.cmd start` | Abre `localhost:3000`. El `setupProxy.js` del equipo reenvía `/api` a `127.0.0.1:5000`. |
+```powershell
+cd client
+npm.cmd ci
+npm.cmd start
+```
 
-Si ejecutas Node directamente con el cliente de `react-scripts`, establece `$env:PORT = '5000'` en la terminal del servidor **antes** de iniciar Node, para que coincida con ese proxy. Con Vite, deja el puerto predeterminado `8000`. Para Docker, ambas variantes deben compilar en `client/dist`. En la rama con `react-scripts`, esto se configura con `BUILD_PATH=dist` dentro de `client/.env.production`.
+Entra a `http://localhost:3000`. El proxy del cliente reenvía `/api` a `127.0.0.1:5000`. En Docker se compila React en `client/build` y se copia el resultado a `client/dist` dentro de la imagen final.
 
 ## Organización del equipo
 

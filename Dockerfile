@@ -3,10 +3,13 @@ WORKDIR /app/client
 COPY client/package*.json ./
 RUN npm ci --no-audit --no-fund
 COPY client/ ./
-RUN npm run build
+RUN BUILD_PATH=build npm run build
 
 FROM node:24-bookworm-slim
 ENV NODE_ENV=production
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends poppler-utils \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app/server
 COPY server/package*.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
