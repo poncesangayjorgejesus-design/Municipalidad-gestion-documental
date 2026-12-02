@@ -1,201 +1,113 @@
-# Gestión Documental de la Municipalidad Provincial de Yau
+# Mesa de Partes de la Municipalidad Provincial de Yau
 
-El sistema reúne en un portal web el registro de trámites municipales, la consulta ciudadana y la revisión documental de postulaciones. El ciudadano consulta su expediente con un código. El personal registra trámites, les da seguimiento y puede estimar cuáles corren riesgo de superar su plazo. Los datos y plazos incluidos son ficticios y se usan para la demostración académica.
+Proyecto final del curso **Taller de Desarrollo de Aplicaciones con Machine Learning** de SENATI, PIAD-528.
 
-## Funciones principales
+El sistema permite registrar trámites, consultar el estado de un expediente y revisar currículos por convocatoria. Esta guía explica cómo ejecutar la demostración en Windows a partir del repositorio de GitHub.
 
-| Módulo | Qué permite hacer |
-| --- | --- |
-| **Consulta ciudadana** | Buscar un expediente por su código de 32 caracteres, ver su estado e historial, recibir avisos de cambio, marcarlos como leídos y responder una encuesta cuando el trámite se resuelve. |
-| **Trámites** | Registrar expedientes, estimar el plazo de atención, buscar por código, trámite o área, filtrar por estado o riesgo, consultar la ficha, cambiar el estado según las transiciones permitidas y gestionar PDF de hasta 2 MB. |
-| **Resumen de atención** | Consultar indicadores de expedientes, carga por área y promedio de las encuestas ciudadanas. |
-| **Currículos** | Filtrar currículos por lote, verificar evidencias, consultar la orientación del modelo y guardar una decisión humana con su motivo e historial. |
+## 1. Requisitos
 
-El área del personal requiere una sesión. La consulta ciudadana se abre desde el mismo portal.
+- **Docker Desktop** instalado, abierto y configurado para usar contenedores Linux.
+- **PowerShell** y un navegador web.
+- **Conexión a internet** para descargar el repositorio, las imágenes de Docker y las dependencias del primer arranque.
 
-## Cargar y filtrar currículos
+Docker se encarga de ejecutar el servidor, levantar MariaDB y compilar React. La demostración incluye su propia base de datos. **Docker Desktop es suficiente**, así que puedes hacer la revisión sin instalar XAMPP, Node.js, Python ni GitKraken por separado.
 
-1. Entra a **Acceso del personal → Currículos** y abre **Crear lote y elegir criterios**.
-2. Selecciona la convocatoria, nombra el lote y escribe la palabra o frase que quieres encontrar, por ejemplo «Excel». Si ingresas varias separadas por comas, se exigirán todas de forma predeterminada.
-3. Si quieres afinar la búsqueda, abre **Agregar requisitos de la convocatoria (opcional)** y selecciona solo los que deseas aplicar. Puedes agregar frases equivalentes separadas por comas. Guarda los criterios antes de cargar los PDF.
-4. Selecciona varios PDF y pulsa **Cargar y filtrar**. Cada lote admite hasta **250 archivos**, de hasta **5 MB** cada uno. Los archivos se procesan uno por uno. Si se corta la carga, abre el mismo lote y vuelve a seleccionar los PDF para continuar. Los archivos idénticos que ya se guardaron en ese lote se cuentan como duplicados.
-5. La vista **Pasan el filtro** muestra los currículos que cumplen los criterios. Solo esos archivos generan una postulación y habilitan el botón **Revisar**. Selecciona **Todos** para consultar los demás PDF y ver qué criterios les faltaron.
+## 2. Descargar el proyecto de GitHub
 
-El filtro busca palabras y frases en el texto de los PDF, pasando por alto las tildes y las diferencias entre mayúsculas y minúsculas. Un PDF escaneado sin capa de texto pasa a **Revisión manual**. Los PDF inválidos o protegidos con contraseña se informan por archivo. Las coincidencias son un apoyo documental. La acreditación de cada requisito y la decisión final se registran en la revisión del personal.
+1. En este repositorio, verifica que esté seleccionada la rama **main**.
+2. Pulsa **Code → Download ZIP**.
+3. Extrae el ZIP y abre la carpeta extraída. Debes ver `compose.yaml`, `compose.demo.yaml` y `Dockerfile` junto a `client/`, `server/` y `database/`.
+4. Abre PowerShell en esa carpeta. En el Explorador de archivos puedes escribir `powershell` en la barra de direcciones y pulsar **Enter**.
 
-### Actualizar una base existente
-
-Docker demo aplica las migraciones al inicializar una base nueva. Si ya tienes la versión con el campo de nombre y el filtro por lotes, aplica `database/07_postulaciones_filtradas.sql` en tu base actual. Las versiones anteriores deben aplicar antes las migraciones pendientes 05 y 06. Los archivos, postulaciones y revisiones anteriores se conservan. En pantalla se muestran como aptos para revisar solo los PDF que pasan el filtro de su lote.
-
-Si usabas el contenedor de base de la demostración, ejecuta desde la raíz del ZIP actualizado:
+Comprueba que PowerShell está en la carpeta correcta y que Docker está listo.
 
 ```powershell
+Test-Path .\compose.demo.yaml
+docker compose version
+docker info --format '{{.OSType}}'
+```
+
+El primer comando debe mostrar `True`. El segundo debe mostrar la versión de Compose y el tercero, `linux`.
+
+## 3. Iniciar la demostración
+
+En esa misma ventana de PowerShell, ejecuta:
+
+```powershell
+docker network inspect municipalidad-red *> $null
+if ($LASTEXITCODE -ne 0) {
+    docker network create municipalidad-red
+}
+
+$env:ADMIN_PASSWORD = 'Jorgo_20'
 docker compose -f compose.yaml -f compose.demo.yaml up -d --build
-docker compose -f compose.yaml -f compose.demo.yaml exec -T db sh -c 'MYSQL_PWD="$MARIADB_PASSWORD" mariadb -u "$MARIADB_USER" "$MARIADB_DATABASE" < /docker-entrypoint-initdb.d/05_curriculos_lotes.sql'
-docker compose -f compose.yaml -f compose.demo.yaml exec -T db sh -c 'MYSQL_PWD="$MARIADB_PASSWORD" mariadb -u "$MARIADB_USER" "$MARIADB_DATABASE" < /docker-entrypoint-initdb.d/06_nombre_postulante.sql'
-docker compose -f compose.yaml -f compose.demo.yaml exec -T db sh -c 'MYSQL_PWD="$MARIADB_PASSWORD" mariadb -u "$MARIADB_USER" "$MARIADB_DATABASE" < /docker-entrypoint-initdb.d/07_postulaciones_filtradas.sql'
 ```
 
-Si usas XAMPP u otro servidor MariaDB, abre la base del proyecto en phpMyAdmin e importa las migraciones pendientes con una cuenta administradora. Docker incorpora `pdftotext` al reconstruir la imagen. Al ejecutar Node.js fuera de Docker, instala Poppler y agrega `pdftotext` al PATH o indica la ruta de su ejecutable en `PDFTOTEXT_PATH`.
+La primera compilación puede demorar mientras Docker descarga las dependencias. Los archivos SQL de esquema, catálogos, ejemplos y migraciones se aplican automáticamente al inicializar una base nueva.
 
-## Arquitectura y tecnologías
+Cuando termine el comando, abre [el estado del sistema](http://127.0.0.1:5000/api/salud). El resultado esperado es:
 
-```mermaid
-flowchart LR
-    N["Navegador · React y Bootstrap"] -->|HTTP · API| S["Servidor · Node.js y Express"]
-    S -->|Consultas SQL| D["MariaDB"]
-    S -->|Inferencia| M["Pesos de los modelos Keras"]
+```json
+{"servidor":"activo","base_de_datos":"lista"}
 ```
 
-- **Cliente.** React y Bootstrap presentan los formularios, tablas y avisos. Las llamadas al servidor usan rutas relativas bajo `/api`.
-- **Servidor.** Node.js y Express validan las solicitudes, gestionan la sesión del personal, consultan MariaDB y ejecutan las predicciones. Los cambios de estado generan avisos en vivo mediante eventos del servidor (SSE).
-- **Datos.** MariaDB usa un esquema de 18 tablas en tercera forma normal. Los catálogos, expedientes, estados, historial, avisos y postulaciones se relacionan mediante claves.
-- **Ejecución.** Docker Compose puede levantar la aplicación y la base de demostración. También permite usar MariaDB de XAMPP como base externa.
+Luego abre el [portal de Mesa de Partes](http://127.0.0.1:5000). Para entrar al área privada, pulsa **Acceso del personal** y escribe la contraseña de demostración **`Jorgo_20`**. Si vuelves a arrancar el proyecto desde otra ventana de PowerShell, repite la línea que configura `ADMIN_PASSWORD` antes de ejecutar Compose.
 
-## Estructura del proyecto
+## 4. Recorrido de la demostración
 
-| Ruta | Contenido |
-| --- | --- |
-| `client/` | Interfaz, componentes React, estilos y configuración de compilación. |
-| `server/src/` | Rutas de la API, sesiones, acceso a datos e inferencia en JavaScript. |
-| `server/ml/` | Scripts de entrenamiento y exportación, modelos Keras, pesos y métricas. |
-| `database/` | Esquema SQL, catálogos, usuario de base de datos y datos ficticios. |
-| `Dockerfile` | Compila el cliente y prepara la imagen del servidor. |
-| `compose.yaml` | Servicio web y conexión a la base externa. |
-| `compose.demo.yaml` | Configuración adicional para levantar MariaDB con datos ficticios. |
-| `.env.example` | Plantilla de configuración local del proyecto. |
-| `documentacion/` | Informe, diagramas, catálogo de demostración y contrato de la API del paquete académico de referencia. |
+### Consultar un expediente
 
-## Inicio rápido con Docker
+1. Abre **Consulta ciudadana**.
+2. Pega el código `44454d4f000000000000000000000002`.
+3. Pulsa **Consultar expediente**. Verás un permiso de obra de ejemplo con su estado e historial de cambios.
 
-**Requisitos.** Docker Desktop abierto en modo contenedores Linux. En Windows, ejecuta los comandos desde PowerShell, en la carpeta que contiene `compose.yaml`, `client/` y `server/`.
+### Registrar y gestionar un trámite
 
-1. Abre PowerShell en la raíz del proyecto. Si la red `municipalidad-red` aún no existe, créala con `docker network create municipalidad-red`. Después inicia el modo de demostración.
+1. Desde **Acceso del personal**, entra a **Trámites → Nuevo expediente**.
+2. Elige un tipo de trámite e ingresa su plazo, la carga pendiente, los anexos faltantes y las derivaciones previstas. Pulsa **Estimar plazo** para ver los días calculados y si hay riesgo de demora.
+3. Guarda el expediente y copia el código. Puedes abrir **Consulta ciudadana** en otra pestaña y usar ese código para comprobar el seguimiento.
+4. Desde la ficha del personal, cambia el estado según las opciones habilitadas. La consulta ciudadana muestra los avisos de cambio. Al resolver un expediente nuevo, el ciudadano puede calificar la atención si todavía no ha respondido la encuesta.
 
-   ```powershell
-   docker compose -f compose.yaml -f compose.demo.yaml up -d --build
-   ```
+### Filtrar currículos por palabras clave
 
-2. Abre [el estado del servidor](http://127.0.0.1:5000/api/salud). Cuando aparezca `"base_de_datos":"lista"`, entra al [portal de Mesa de Partes](http://127.0.0.1:5000).
-3. En **Consulta ciudadana**, ingresa `44454d4f000000000000000000000002` para abrir un permiso de obra ficticio. En **Acceso del personal**, usa la clave de demostración `Jorgo_20` o el valor de `ADMIN_PASSWORD` si ya lo configuraste.
+1. Abre **Currículos → Crear lote y elegir criterios**.
+2. Elige una convocatoria, asigna un nombre al lote y escribe una palabra clave, por ejemplo `Excel`. Guarda los criterios.
+3. Selecciona los PDF y pulsa **Cargar y filtrar**. Para una prueba reproducible, crea cuatro PDF de texto con nombres distintos y escribe `Excel` en el contenido de uno solo. Puedes hacerlo desde Word o cualquier editor que exporte a PDF.
+4. En **Pasan el filtro** se mostrará únicamente el archivo que coincide y se creará una sola postulación. Pulsa **Revisar** para abrir su ficha. Con el filtro **Todos** puedes consultar los demás archivos y comprobar qué criterios faltaron.
 
-Al inicializar una base nueva, el modo demo carga **12 tipos de trámite, 14 expedientes ficticios y tres postulaciones**. El primer arranque descarga dependencias e imágenes. Para ver los mensajes del servidor o detener los servicios, usa respectivamente:
+Cada lote admite hasta **250 PDF**, con un máximo de **5 MB por archivo**. Los documentos escaneados que carecen de texto seleccionable quedan en **Revisión manual**.
+
+## 5. Detener el proyecto
+
+Desde la raíz del repositorio, ejecuta:
 
 ```powershell
-docker compose -f compose.yaml -f compose.demo.yaml logs -f web
 docker compose -f compose.yaml -f compose.demo.yaml down
 ```
 
-El comando `down` conserva el volumen de la base. Si ya usabas un volumen de una versión anterior y te faltan ejemplos, vuelve a cargar los catálogos y datos demo con los servicios activos:
+Este comando detiene los servicios y conserva los datos guardados en el volumen de MariaDB.
 
-```powershell
-docker compose -f compose.yaml -f compose.demo.yaml exec -T db sh -c 'export MYSQL_PWD="$MARIADB_PASSWORD"; mariadb -u "$MARIADB_USER" < /docker-entrypoint-initdb.d/02_catalogos.sql && mariadb -u "$MARIADB_USER" < /docker-entrypoint-initdb.d/04_datos_demo.sql'
-```
+## Si aparece un error
 
-## Configuración y contraseña del personal
-
-Si vas a personalizar la configuración, crea `.env` en la raíz a partir de la plantilla incluida. Si ya existe, edítalo directamente.
-
-```powershell
-Copy-Item .env.example .env
-```
-
-| Variable | Para qué sirve |
+| Situación | Qué hacer |
 | --- | --- |
-| `ADMIN_PASSWORD` | Contraseña que se escribe en **Acceso del personal**. |
-| `HOST_BIND_IP` | IP del equipo servidor donde Docker publica la aplicación. Por defecto `127.0.0.1`. |
-| `HOST_PORT` | Puerto publicado en el equipo servidor. Por defecto `5000`. |
-| `DB_HOST`, `DB_PORT` | Dirección y puerto de MariaDB. El modo Docker demo configura estos valores para su contenedor. |
-| `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Nombre de base y credenciales que usa Node.js. |
-
-Guarda `.env` fuera del control de versiones. `client/.env.production`, presente en la rama del cliente con `react-scripts`, se usa para la compilación de React. Después de cambiar `ADMIN_PASSWORD`, vuelve a ejecutar el comando `docker compose … up -d` del modo activo para aplicar la configuración.
-
-## Docker con MariaDB de XAMPP
-
-Usa esta opción si quieres administrar la base con phpMyAdmin. Si el modo demo está activo, detenlo con el comando `down` de arriba.
-
-1. En XAMPP, inicia **MySQL** y **Apache** para abrir [phpMyAdmin](http://localhost/phpmyadmin).
-2. Con una cuenta administradora de la base, importa los archivos SQL en este orden.
-
-   | Orden | Archivo | Función |
-   | --- | --- | --- |
-   | 1 | `database/01_esquema.sql` | Crea la base, las tablas y la vista de expedientes. |
-   | 2 | `database/02_catalogos.sql` | Carga tipos de trámite, estados, transiciones y otros catálogos. |
-   | 3 | `database/03_usuario_demo.sql` | Prepara la cuenta de MariaDB que usa el servidor. |
-   | 4 | `database/04_datos_demo.sql` | Carga expedientes y postulaciones ficticias. Es opcional. |
-   | 5 | `database/05_curriculos_lotes.sql` | Crea las tablas para los lotes y sus PDF. Selecciona la base del proyecto antes de importar. |
-   | 6 | `database/06_nombre_postulante.sql` | Agrega el nombre de la persona a las postulaciones existentes y nuevas. |
-   | 7 | `database/07_postulaciones_filtradas.sql` | Permite guardar PDF que no pasan el filtro sin crear postulaciones. |
-
-3. Crea `.env` si falta. En `compose.yaml`, cambia `DB_HOST` del servicio `web` a `host.docker.internal` y ajusta `DB_PORT` al puerto de MySQL en XAMPP. `DB_USER` y `DB_PASSWORD` deben coincidir con la cuenta preparada en MariaDB. Si esa cuenta ya existía, comprueba su contraseña vigente.
-4. Desde la raíz ejecuta:
-
-   ```powershell
-   docker compose up -d --build
-   ```
-
-5. Consulta [el estado del servidor](http://127.0.0.1:5000/api/salud) y abre el portal cuando la base esté lista. Express sirve la interfaz web en el puerto publicado por Docker. Apache sirve phpMyAdmin.
-
-## Demostración en red local
-
-1. Conecta la PC servidor y el segundo dispositivo a la misma red local. Ejecuta `ipconfig` en la PC para identificar la IPv4 del adaptador activo.
-2. Escribe esa IPv4 en `HOST_BIND_IP` dentro de `.env` y vuelve a ejecutar el comando de arranque del modo Docker que estás usando.
-3. Desde el segundo dispositivo abre `http://IP-DE-LA-PC:5000`, sustituyendo la IP y el puerto por los configurados.
-4. En **Trámites**, registra un expediente y copia el código. Ábrelo en **Consulta ciudadana** desde el segundo dispositivo. Cambia el estado desde la PC servidor para mostrar el aviso en la consulta abierta.
-
-Si la aplicación abre en la PC pero el segundo dispositivo no puede conectarse, revisa la IP, el puerto publicado y el permiso del puerto web en el firewall de la red privada.
-
-## Cómo se usa Machine Learning
-
-| Modelo | Entrada | Resultado |
-| --- | --- | --- |
-| **Estimación de trámites** | Familia del trámite, pendientes del área, anexos faltantes y derivaciones previstas. | Estima días de atención. La API compara el resultado con el plazo aplicado para identificar el riesgo de demora. La interfaz redondea los días hacia arriba. |
-| **Revisión de currículos** | Resultado de la verificación de cada requisito, como acreditado, sin evidencia o ilegible. | Orienta sobre la necesidad de revisar evidencias. El evaluador registra la decisión y su motivo. |
-
-El entrenamiento se hizo con **datos simulados**. Los modelos `.keras`, sus métricas y el archivo `pesos.json` están en `server/ml/modelos/`. Node.js usa los pesos exportados, así que el portal puede ejecutar la inferencia sin instalar Python. Las métricas documentan el rendimiento sobre datos de demostración. Para evaluar el rendimiento municipal se necesitan historiales reales y una validación específica.
-
-Para repetir el entrenamiento de forma opcional, ejecuta estos comandos desde la raíz con Python 3.12. Después, reconstruye la imagen para incorporar los pesos actualizados.
+| `Test-Path` devuelve `False` | Entra a la carpeta extraída donde están los archivos Compose y vuelve a ejecutar el comando. |
+| Docker no responde | Abre Docker Desktop y espera a que el motor esté iniciado. Ejecuta otra vez `docker info --format '{{.OSType}}'`. |
+| El puerto 5000 está ocupado | En la misma ventana, ejecuta `$env:HOST_PORT = '5001'` y vuelve a ejecutar el comando de inicio. Entra a `http://127.0.0.1:5001`. |
+| El portal indica que la base todavía no está disponible | Revisa el estado de los servicios y los últimos mensajes con los comandos de abajo. |
 
 ```powershell
-py -3.12 -m pip install -r server/ml/requirements.txt
-py -3.12 server/ml/entrenar.py
-py -3.12 server/ml/exportar.py
+docker compose -f compose.yaml -f compose.demo.yaml ps
+docker compose -f compose.yaml -f compose.demo.yaml logs --tail 40 web db
 ```
 
-## Desarrollo en Windows sin Docker
+## Cómo está organizado el sistema
 
-Para trabajar desde VS Code, usa Node.js 24 y una instancia de MariaDB con los SQL importados. Configura `DB_HOST=127.0.0.1` en el `.env` de la raíz si MariaDB se ejecuta en la misma PC. Abre una terminal para el servidor.
-
-```powershell
-cd server
-npm.cmd ci
-$env:PORT = '5000'
-node --env-file=../.env --watch src/index.js
-```
-
-Abre otra terminal desde la raíz del repositorio para iniciar el cliente.
-
-```powershell
-cd client
-npm.cmd ci
-npm.cmd start
-```
-
-Entra a `http://localhost:3000`. El proxy del cliente reenvía `/api` a `127.0.0.1:5000`. En Docker se compila React en `client/build` y se copia el resultado a `client/dist` dentro de la imagen final.
-
-## Organización del equipo
-
-| Integrante | Responsabilidad | Archivos principales |
-| --- | --- | --- |
-| **1 · Esteban** | Cliente React y Bootstrap, consulta ciudadana, trámites y currículos. | `client/` |
-| **2 · Jorge** | API Express, validaciones, sesión, persistencia e inferencia. | `server/` |
-| **3 · Cristian** | Base de datos normalizada, XAMPP, Docker y configuración de red. | `database/`, `Dockerfile`, `compose*.yaml` y `.env.example` |
-
-## Problemas frecuentes
-
-| Qué ocurre | Qué revisar |
+| Carpeta | Contenido |
 | --- | --- |
-| El puerto `5000` ya está en uso | Cambia `HOST_PORT` en `.env`, vuelve a levantar Docker y usa la URL con el nuevo puerto. |
-| La API indica que la base no está disponible | En Docker demo, revisa el estado de `db` y los logs. En XAMPP, revisa MySQL, puerto, cuenta e importación del esquema y los catálogos. |
-| La clave del personal no funciona | Confirma que `.env` está junto a `compose.yaml`, revisa `ADMIN_PASSWORD` y vuelve a levantar el servicio web. |
-| PowerShell bloquea `npm.ps1` | Ejecuta los comandos con `npm.cmd`. |
+| `client/` | Interfaz de consulta ciudadana, trámites y currículos en React y Bootstrap. |
+| `server/src/` | API en Node.js y Express que gestiona las solicitudes, consulta MariaDB y ejecuta las predicciones. |
+| `server/ml/` | Scripts, modelos entrenados con datos simulados y pesos usados en la demostración. |
+| `database/` | Esquema, catálogos, datos ficticios y migraciones. |
+
+El modelo de trámites estima días de atención y ayuda a detectar riesgo de demora. En Currículos, la búsqueda por palabras clave filtra los PDF y el modelo orienta la revisión de las evidencias. El evaluador registra la decisión final.
