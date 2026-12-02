@@ -9,27 +9,23 @@ El sistema reúne en un portal web el registro de trámites municipales, la cons
 | **Consulta ciudadana** | Buscar un expediente por su código de 32 caracteres, ver su estado e historial, recibir avisos de cambio, marcarlos como leídos y responder una encuesta cuando el trámite se resuelve. |
 | **Trámites** | Registrar expedientes, estimar el plazo de atención, buscar por código, trámite o área, filtrar por estado o riesgo, consultar la ficha, cambiar el estado según las transiciones permitidas y gestionar PDF de hasta 2 MB. |
 | **Resumen de atención** | Consultar indicadores de expedientes, carga por área y promedio de las encuestas ciudadanas. |
-| **Currículos** | Registrar postulaciones con nombre, verificar evidencias, consultar la orientación del modelo y guardar una decisión humana con su motivo e historial. |
+| **Currículos** | Filtrar currículos por lote, verificar evidencias, consultar la orientación del modelo y guardar una decisión humana con su motivo e historial. |
 
 El área del personal requiere una sesión. La consulta ciudadana se abre desde el mismo portal.
-
-## Registrar una postulación
-
-En **Acceso del personal → Currículos**, usa **Registrar postulación** para ingresar el nombre completo de una persona y su convocatoria. El nombre se muestra en **Postulaciones recientes** y en la ficha, junto al puesto y al código. Para las postulaciones de un lote que todavía no tienen nombre, verás el archivo PDF. Las postulaciones anteriores sin PDF ni nombre siguen disponibles con su código.
 
 ## Cargar y filtrar currículos
 
 1. Entra a **Acceso del personal → Currículos** y abre **Crear lote y elegir criterios**.
-2. Selecciona la convocatoria, nombra el lote y marca los requisitos que quieres buscar. Puedes ingresar frases equivalentes separadas por comas. Por ejemplo, en **Experiencia administrativa acreditada** puedes buscar «asistente administrativo, gestión documental». Si dejas el campo vacío, el sistema busca el nombre exacto del requisito.
-3. Agrega palabras clave independientes, por ejemplo «Excel, atención al público». Puedes marcar un requisito como opcional o exigir todas las palabras adicionales. Guarda los criterios antes de cargar los PDF.
+2. Selecciona la convocatoria, nombra el lote y escribe la palabra o frase que quieres encontrar, por ejemplo «Excel». Si ingresas varias separadas por comas, se exigirán todas de forma predeterminada.
+3. Si quieres afinar la búsqueda, abre **Agregar requisitos de la convocatoria (opcional)** y selecciona solo los que deseas aplicar. Puedes agregar frases equivalentes separadas por comas. Guarda los criterios antes de cargar los PDF.
 4. Selecciona varios PDF y pulsa **Cargar y filtrar**. Cada lote admite hasta **250 archivos**, de hasta **5 MB** cada uno. Los archivos se procesan uno por uno. Si se corta la carga, abre el mismo lote y vuelve a seleccionar los PDF para continuar. Los archivos idénticos que ya se guardaron en ese lote se cuentan como duplicados.
-5. Filtra por resultado y abre el detalle para ver las palabras encontradas y los criterios sin coincidencia. Puedes descargar el PDF o pulsar **Revisar** para abrir la ficha de la postulación.
+5. La vista **Pasan el filtro** muestra los currículos que cumplen los criterios. Solo esos archivos generan una postulación y habilitan el botón **Revisar**. Selecciona **Todos** para consultar los demás PDF y ver qué criterios les faltaron.
 
 El filtro busca palabras y frases en el texto de los PDF, pasando por alto las tildes y las diferencias entre mayúsculas y minúsculas. Un PDF escaneado sin capa de texto pasa a **Revisión manual**. Los PDF inválidos o protegidos con contraseña se informan por archivo. Las coincidencias son un apoyo documental. La acreditación de cada requisito y la decisión final se registran en la revisión del personal.
 
 ### Actualizar una base existente
 
-Docker demo aplica las migraciones al inicializar una base nueva. Si ya tenías el filtro de currículos, aplica `database/06_nombre_postulante.sql` en la misma base para habilitar el nombre. Si vienes de una versión previa al filtro, aplica primero `database/05_curriculos_lotes.sql`. Ambos archivos se pueden volver a ejecutar y conservan los registros.
+Docker demo aplica las migraciones al inicializar una base nueva. Si ya tienes la versión con el campo de nombre y el filtro por lotes, aplica `database/07_postulaciones_filtradas.sql` en tu base actual. Las versiones anteriores deben aplicar antes las migraciones pendientes 05 y 06. Los archivos, postulaciones y revisiones anteriores se conservan. En pantalla se muestran como aptos para revisar solo los PDF que pasan el filtro de su lote.
 
 Si usabas el contenedor de base de la demostración, ejecuta desde la raíz del ZIP actualizado:
 
@@ -37,6 +33,7 @@ Si usabas el contenedor de base de la demostración, ejecuta desde la raíz del 
 docker compose -f compose.yaml -f compose.demo.yaml up -d --build
 docker compose -f compose.yaml -f compose.demo.yaml exec -T db sh -c 'MYSQL_PWD="$MARIADB_PASSWORD" mariadb -u "$MARIADB_USER" "$MARIADB_DATABASE" < /docker-entrypoint-initdb.d/05_curriculos_lotes.sql'
 docker compose -f compose.yaml -f compose.demo.yaml exec -T db sh -c 'MYSQL_PWD="$MARIADB_PASSWORD" mariadb -u "$MARIADB_USER" "$MARIADB_DATABASE" < /docker-entrypoint-initdb.d/06_nombre_postulante.sql'
+docker compose -f compose.yaml -f compose.demo.yaml exec -T db sh -c 'MYSQL_PWD="$MARIADB_PASSWORD" mariadb -u "$MARIADB_USER" "$MARIADB_DATABASE" < /docker-entrypoint-initdb.d/07_postulaciones_filtradas.sql'
 ```
 
 Si usas XAMPP u otro servidor MariaDB, abre la base del proyecto en phpMyAdmin e importa las migraciones pendientes con una cuenta administradora. Docker incorpora `pdftotext` al reconstruir la imagen. Al ejecutar Node.js fuera de Docker, instala Poppler y agrega `pdftotext` al PATH o indica la ruta de su ejecutable en `PDFTOTEXT_PATH`.
@@ -128,6 +125,7 @@ Usa esta opción si quieres administrar la base con phpMyAdmin. Si el modo demo 
    | 4 | `database/04_datos_demo.sql` | Carga expedientes y postulaciones ficticias. Es opcional. |
    | 5 | `database/05_curriculos_lotes.sql` | Crea las tablas para los lotes y sus PDF. Selecciona la base del proyecto antes de importar. |
    | 6 | `database/06_nombre_postulante.sql` | Agrega el nombre de la persona a las postulaciones existentes y nuevas. |
+   | 7 | `database/07_postulaciones_filtradas.sql` | Permite guardar PDF que no pasan el filtro sin crear postulaciones. |
 
 3. Crea `.env` si falta. En `compose.yaml`, cambia `DB_HOST` del servicio `web` a `host.docker.internal` y ajusta `DB_PORT` al puerto de MySQL en XAMPP. `DB_USER` y `DB_PASSWORD` deben coincidir con la cuenta preparada en MariaDB. Si esa cuenta ya existía, comprueba su contraseña vigente.
 4. Desde la raíz ejecuta:

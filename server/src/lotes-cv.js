@@ -60,7 +60,7 @@ export function lotesCurriculos(base, crearPostulacion) {
   });
 
   router.get('/', async (_req, res) => {
-    const lotes = await filas(base, `SELECT l.id, l.nombre, c.puesto, COUNT(a.postulacion_id) AS cantidad
+    const lotes = await filas(base, `SELECT l.id, l.nombre, c.puesto, COUNT(a.id) AS cantidad
       FROM lotes_cv l JOIN convocatorias c ON c.id = l.convocatoria_id
       LEFT JOIN archivos_cv a ON a.lote_id = l.id GROUP BY l.id, l.nombre, c.puesto
       ORDER BY l.id DESC`);
@@ -87,8 +87,9 @@ export function lotesCurriculos(base, crearPostulacion) {
 
   router.get('/:id', async (req, res) => {
     const lote = await obtenerLote(base, identificador(req.params.id));
-    const archivos = await filas(base, `SELECT a.postulacion_id AS id, p.codigo, a.nombre, a.hallazgos
-      FROM archivos_cv a JOIN postulaciones p ON p.id = a.postulacion_id WHERE a.lote_id = ? ORDER BY a.postulacion_id DESC`, [lote.id]);
+    const archivos = await filas(base, `SELECT a.id, a.postulacion_id, p.codigo, a.nombre, a.hallazgos
+      FROM archivos_cv a LEFT JOIN postulaciones p ON p.id = a.postulacion_id
+      WHERE a.lote_id = ? ORDER BY a.id DESC`, [lote.id]);
     res.json({ lote, archivos: archivos.map(({ hallazgos, ...archivo }) => ({ ...archivo, ...json(hallazgos) })) });
   });
 
@@ -101,8 +102,8 @@ export function lotesCurriculos(base, crearPostulacion) {
     }
     const lote = await obtenerLote(base, id);
     const huella = createHash('sha256').update(archivo.buffer).digest();
-    const [existente] = await filas(base, 'SELECT postulacion_id FROM archivos_cv WHERE lote_id = ? AND sha256 = ?', [id, huella]);
-    if (existente) return res.json({ id: existente.postulacion_id, duplicado: true });
+    const [existente] = await filas(base, 'SELECT id FROM archivos_cv WHERE lote_id = ? AND sha256 = ?', [id, huella]);
+    if (existente) return res.json({ id: existente.id, duplicado: true });
 
     let contenido;
     if (leyendo >= 4) throw new ErrorHttp(429, 'Hay varias lecturas en curso. Reintenta en unos segundos.');
@@ -123,17 +124,25 @@ export function lotesCurriculos(base, crearPostulacion) {
     const nombre = nombreOriginal.replace(/[\x00-\x1F\x7F/\\]/g, '_').slice(-180);
     const resultado = await transaccion(base, async (conexion) => {
       await obtenerLote(conexion, id, true);
-      const [duplicado] = await filas(conexion, 'SELECT postulacion_id FROM archivos_cv WHERE lote_id = ? AND sha256 = ?', [id, huella]);
-      if (duplicado) return { id: duplicado.postulacion_id, duplicado: true };
+      const [duplicado] = await filas(conexion, 'SELECT id FROM archivos_cv WHERE lote_id = ? AND sha256 = ?', [id, huella]);
+      if (duplicado) return { id: duplicado.id, duplicado: true };
       const [total] = await filas(conexion, 'SELECT COUNT(*) AS cantidad FROM archivos_cv WHERE lote_id = ?', [id]);
       if (Number(total.cantidad) >= maximoArchivos) throw new ErrorHttp(409, 'El lote ya contiene 250 PDF.');
-      const postulacion = await crearPostulacion(conexion, lote.convocatoria_id);
-      await filas(conexion, `INSERT INTO archivos_cv (postulacion_id, lote_id, sha256, nombre, pdf, hallazgos)
-        VALUES (?, ?, ?, ?, ?, ?)`, [postulacion.id, id, huella, nombre, archivo.buffer, JSON.stringify(hallazgos)]);
-      return { id: postulacion.id, duplicado: false };
+      const postulacion = hallazgos.estado === 'coincide'
+        ? await crearPostulacion(conexion, lote.convocatoria_id)
+        : null;
+      const alta = await filas(conexion, `INSERT INTO archivos_cv (postulacion_id, lote_id, sha256, nombre, pdf, hallazgos)
+        VALUES (?, ?, ?, ?, ?, ?)`, [postulacion?.id ?? null, id, huella, nombre, archivo.buffer, JSON.stringify(hallazgos)]);
+      return { id: String(alta.insertId), duplicado: false, estado: hallazgos.estado };
     });
 
     res.status(resultado.duplicado ? 200 : 201).json(resultado);
+  });
+
+  router.get('/documento/:id/pdf', async (req, res) => {
+    const [archivo] = await filas(base, 'SELECT nombre, pdf FROM archivos_cv WHERE id = ?', [identificador(req.params.id)]);
+    if (!archivo) throw new ErrorHttp(404, 'No se encontró el PDF.');
+    res.attachment(archivo.nombre).type('application/pdf').send(archivo.pdf);
   });
 
   router.get('/archivo/:id/pdf', async (req, res) => {
@@ -145,6 +154,9 @@ export function lotesCurriculos(base, crearPostulacion) {
   router.use((error, _req, _res, next) => {
     if (error.code === 'ER_NO_SUCH_TABLE' && /lotes_cv|archivos_cv/i.test(error.message)) {
       return next(new ErrorHttp(503, 'Aplica database/05_curriculos_lotes.sql en la base del proyecto y vuelve a entrar.'));
+    }
+    if (error.code === 'ER_BAD_FIELD_ERROR' && /(?:a\.id|column 'id')/i.test(error.message)) {
+      return next(new ErrorHttp(503, 'Aplica database/07_postulaciones_filtradas.sql en la base del proyecto.'));
     }
     next(error);
   });

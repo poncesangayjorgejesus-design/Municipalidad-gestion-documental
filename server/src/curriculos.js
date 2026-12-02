@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { Router } from 'express';
 import { filas, transaccion } from './db.js';
 import { orientarCurriculo, versionModelo } from './modelos.js';
-import { entero, ErrorHttp, identificador, texto } from './validacion.js';
+import { ErrorHttp, identificador, texto } from './validacion.js';
 import { lotesCurriculos } from './lotes-cv.js';
 
 const resultadosValidos = new Set(['cumple', 'falta', 'ilegible']);
@@ -26,11 +26,11 @@ async function evaluar(base, id, entrada) {
   return { requisitos, resultados, probabilidad: orientarCurriculo(resultados) };
 }
 
-async function crearPostulacion(base, convocatoriaId, nombre = null) {
+async function crearPostulacion(base, convocatoriaId) {
   const codigo = randomBytes(6).toString('hex');
-  const alta = await filas(base, 'INSERT INTO postulaciones (convocatoria_id, codigo, nombre_postulante) VALUES (?, ?, ?)',
-    [convocatoriaId, codigo, nombre]);
-  return { id: String(alta.insertId), codigo, nombre_postulante: nombre };
+  const alta = await filas(base, 'INSERT INTO postulaciones (convocatoria_id, codigo) VALUES (?, ?)',
+    [convocatoriaId, codigo]);
+  return { id: String(alta.insertId), codigo };
 }
 
 export function curriculos(base) {
@@ -39,23 +39,7 @@ export function curriculos(base) {
 
   router.get('/', async (_req, res) => {
     const convocatorias = await filas(base, 'SELECT id, codigo, puesto FROM convocatorias ORDER BY id DESC');
-    const postulaciones = await filas(base, `SELECT p.id, p.codigo, p.nombre_postulante, c.puesto, a.nombre AS nombre_archivo
-      FROM postulaciones p JOIN convocatorias c ON c.id = p.convocatoria_id
-      LEFT JOIN archivos_cv a ON a.postulacion_id = p.id ORDER BY p.id DESC LIMIT 100`);
-    res.json({ convocatorias, postulaciones });
-  });
-
-  router.post('/', async (req, res) => {
-    const convocatoriaId = entero(req.body?.convocatoria_id, 1, 65535, 'Convocatoria');
-    const nombre = typeof req.body?.nombre_postulante === 'string'
-      ? req.body.nombre_postulante.replace(/[\p{Cc}\s]+/gu, ' ').trim()
-      : '';
-    if (!/\p{L}/u.test(nombre) || nombre.length > 120) {
-      throw new ErrorHttp(400, 'Escribe el nombre completo del postulante (hasta 120 caracteres).');
-    }
-    const [convocatoria] = await filas(base, 'SELECT id FROM convocatorias WHERE id = ?', [convocatoriaId]);
-    if (!convocatoria) throw new ErrorHttp(400, 'Selecciona una convocatoria válida.');
-    res.status(201).json(await crearPostulacion(base, convocatoriaId, nombre));
+    res.json({ convocatorias });
   });
 
   router.get('/:id', async (req, res) => {

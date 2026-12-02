@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 const ruta = '/api/personal/curriculos/lotes';
 const estados = {
-  coincide: { nombre: 'Con coincidencias', color: 'text-bg-success' },
+  coincide: { nombre: 'Pasan el filtro', color: 'text-bg-success' },
   parcial: { nombre: 'Coincidencia parcial', color: 'text-bg-warning' },
   sin_coincidencias: { nombre: 'Sin coincidencias', color: 'text-bg-light' },
   sin_texto: { nombre: 'Revisión manual', color: 'text-bg-secondary' },
@@ -16,7 +16,7 @@ function errorLocal(respuesta, contenido) {
 }
 
 function Resultados({ resultado, alAbrirPostulacion }) {
-  const [filtro, setFiltro] = useState('');
+  const [filtro, setFiltro] = useState('coincide');
   const [busqueda, setBusqueda] = useState('');
   const [pagina, setPagina] = useState(1);
   const { archivos, lote } = resultado;
@@ -26,7 +26,7 @@ function Resultados({ resultado, alAbrirPostulacion }) {
   const sinCoincidencias = archivos.filter((a) => a.estado === 'sin_coincidencias').length;
   const termino = busqueda.trim().toLowerCase();
   const filtrados = archivos.filter((a) => (!filtro || a.estado === filtro)
-    && (a.nombre.toLowerCase().includes(termino) || a.codigo.includes(termino)))
+    && (a.nombre.toLowerCase().includes(termino) || a.codigo?.includes(termino)))
     .sort((a, b) => ordenEstados.indexOf(a.estado) - ordenEstados.indexOf(b.estado)
       || a.faltantes - b.faltantes || b.coincidencias - a.coincidencias);
   const paginas = Math.max(1, Math.ceil(filtrados.length / 15));
@@ -39,7 +39,7 @@ function Resultados({ resultado, alAbrirPostulacion }) {
       <dl className="row row-cols-2 row-cols-lg-5 g-2 mb-3">
         {[
           ['Cargados', total, 'bg-body-tertiary'],
-          ['Con coincidencias', coincidencias, 'bg-success-subtle'],
+          ['Pasan el filtro', coincidencias, 'bg-success-subtle'],
           ['Parciales', parciales, 'bg-warning-subtle'],
           ['Sin coincidencias', sinCoincidencias, 'bg-body-tertiary'],
           ['Revisión manual', total - coincidencias - parciales - sinCoincidencias, 'bg-secondary-subtle'],
@@ -99,7 +99,9 @@ function Resultados({ resultado, alAbrirPostulacion }) {
               <tr key={archivo.id}>
                 <th scope="row" className="text-break">
                   {archivo.nombre}
-                  <code className="d-block fw-normal">{archivo.codigo}</code>
+                  {archivo.estado === 'coincide' && archivo.codigo && (
+                    <code className="d-block fw-normal">{archivo.codigo}</code>
+                  )}
                 </th>
                 <td>
                   <span className={`badge ${estados[archivo.estado].color}`}>
@@ -127,21 +129,29 @@ function Resultados({ resultado, alAbrirPostulacion }) {
                 </td>
                 <td>
                   <div className="d-flex flex-wrap gap-1">
-                    <a className="btn btn-sm btn-outline-secondary" href={`${ruta}/archivo/${archivo.id}/pdf`}>
+                    <a className="btn btn-sm btn-outline-secondary" href={`${ruta}/documento/${archivo.id}/pdf`}>
                       PDF
                     </a>
-                    <button
-                      className="btn btn-sm btn-outline-primary" type="button"
-                      onClick={() => alAbrirPostulacion(archivo.id)}
-                    >
-                      Revisar
-                    </button>
+                    {archivo.estado === 'coincide' && archivo.postulacion_id && (
+                      <button
+                        className="btn btn-sm btn-outline-primary" type="button"
+                        onClick={() => alAbrirPostulacion(archivo.postulacion_id)}
+                      >
+                        Revisar
+                      </button>
+                    )}
                   </div>
                 </td>
               </tr>
             ))}
             {!visibles.length && (
-              <tr><td colSpan={4} className="text-body-secondary">No hay archivos para este filtro.</td></tr>
+              <tr>
+                <td colSpan={4} className="text-body-secondary">
+                  {total > 0 && !coincidencias && filtro === 'coincide'
+                    ? 'Ningún PDF pasó el filtro. Elige «Todos» para ver qué criterios faltaron.'
+                    : 'No hay archivos para este filtro.'}
+                </td>
+              </tr>
             )}
           </tbody>
         </table>
@@ -159,7 +169,7 @@ function Resultados({ resultado, alAbrirPostulacion }) {
   );
 }
 
-export default function FiltroCurriculos({ convocatorias, alVencerSesion, alAbrirPostulacion, alCargarArchivos }) {
+export default function FiltroCurriculos({ convocatorias, alVencerSesion, alAbrirPostulacion }) {
   const [convocatoria, setConvocatoria] = useState('');
   const [requisitos, setRequisitos] = useState([]);
   const [cargandoRequisitos, setCargandoRequisitos] = useState(false);
@@ -170,6 +180,7 @@ export default function FiltroCurriculos({ convocatorias, alVencerSesion, alAbri
   const [error, setError] = useState('');
   const [progreso, setProgreso] = useState(null);
   const [informe, setInforme] = useState(null);
+  const [versionResultados, setVersionResultados] = useState(0);
   const ciclo = useRef(null);
 
   useEffect(() => {
@@ -299,7 +310,7 @@ export default function FiltroCurriculos({ convocatorias, alVencerSesion, alAbri
 
     const id = resultado.lote.id;
     const solicitud = ciclo.current;
-    const reporte = { guardados: 0, duplicados: 0, fallidos: [] };
+    const reporte = { guardados: 0, postulaciones: 0, duplicados: 0, fallidos: [] };
     setError('');
     setInforme(null);
     setAccion('cargando');
@@ -318,7 +329,10 @@ export default function FiltroCurriculos({ convocatorias, alVencerSesion, alAbri
           datos.append('pdf', archivo);
           const reporteArchivo = await solicitar(`${ruta}/${id}/archivos`, { method: 'POST', body: datos }, solicitud);
           if (reporteArchivo.duplicado) reporte.duplicados++;
-          else reporte.guardados++;
+          else {
+            reporte.guardados++;
+            if (reporteArchivo.estado === 'coincide') reporte.postulaciones++;
+          }
         } catch (problema) {
           if (solicitud.signal.aborted) return;
           if (![400, 413, 422].includes(problema.status)) throw problema;
@@ -341,7 +355,7 @@ export default function FiltroCurriculos({ convocatorias, alVencerSesion, alAbri
           if (!solicitud.signal.aborted) {
             setAccion('');
             setProgreso(null);
-            if (reporte.guardados) alCargarArchivos();
+            setVersionResultados((anterior) => anterior + 1);
           }
         }
       }
@@ -354,8 +368,7 @@ export default function FiltroCurriculos({ convocatorias, alVencerSesion, alAbri
       <div className="card-body p-3 p-md-4">
         <h2 className="h5" id="cv-titulo">Carga y filtro de currículos</h2>
         <p className="text-body-secondary">
-          Para varios PDF, elige los criterios de búsqueda y carga los archivos.
-          Para agregar una sola persona, ve a <a href="#registro-postulacion">Registrar postulación</a>.
+          Elige qué buscar en los PDF. Los currículos que pasen el filtro aparecerán como postulaciones para revisar.
         </p>
         {error && <p role="alert" className="alert alert-danger">{error}</p>}
 
@@ -392,12 +405,19 @@ export default function FiltroCurriculos({ convocatorias, alVencerSesion, alAbri
                   <input className="form-control" name="nombre" id="cv-nombre" maxLength={100} required />
                 </div>
               </div>
+              <label className="form-label" htmlFor="cv-palabras">Palabras clave</label>
+              <input className="form-control mb-2" name="palabras" id="cv-palabras" maxLength={1800}
+                placeholder="Excel, archivo documental, atención al público" />
+              <label className="d-flex gap-2 align-items-center mb-3">
+                <input type="checkbox" className="form-check-input" name="obligatorias" defaultChecked />
+                Exigir todas las palabras clave ingresadas
+              </label>
               {cargandoRequisitos && <p role="status">Cargando requisitos…</p>}
               {errorRequisitos && <p role="alert" className="text-danger">{errorRequisitos}</p>}
               {convocatoria && requisitos.length > 0 && (
-                <div className="mb-3" key={convocatoria}>
-                  <h3 className="h6">Requisitos de la convocatoria</h3>
-                  <p className="small text-body-secondary">
+                <details className="mb-3" key={convocatoria}>
+                  <summary>Agregar requisitos de la convocatoria (opcional)</summary>
+                  <p className="small text-body-secondary mt-2">
                     Marca los requisitos que quieras buscar. Se acepta cualquiera de las frases de un mismo requisito.
                   </p>
                   {requisitos.map((item) => (
@@ -416,15 +436,8 @@ export default function FiltroCurriculos({ convocatorias, alVencerSesion, alAbri
                       </label>
                     </div>
                   ))}
-                </div>
+                </details>
               )}
-              <label className="form-label" htmlFor="cv-palabras">Palabras clave adicionales</label>
-              <input className="form-control mb-2" name="palabras" id="cv-palabras" maxLength={1800}
-                placeholder="Excel, archivo documental, atención al público" />
-              <label className="d-flex gap-2 align-items-center mb-3">
-                <input type="checkbox" className="form-check-input" name="obligatorias" />
-                Exigir todas las palabras adicionales
-              </label>
               <button className="btn btn-primary" type="submit"
                 disabled={!convocatoria || cargandoRequisitos || Boolean(errorRequisitos)}>
                 {accion === 'creando' ? 'Guardando…' : 'Guardar criterios y crear lote'}
@@ -456,7 +469,8 @@ export default function FiltroCurriculos({ convocatorias, alVencerSesion, alAbri
             {informe && (
               <div className={`alert mt-3 ${informe.fallidos.length ? 'alert-warning' : 'alert-info'}`}>
                 <p className="mb-0" role="status">
-                  Guardados: {informe.guardados} · Duplicados: {informe.duplicados} · Con error: {informe.fallidos.length}
+                  PDF procesados y guardados: {informe.guardados} · Nuevas postulaciones: {informe.postulaciones}
+                  {' · '}Duplicados: {informe.duplicados} · Con error: {informe.fallidos.length}
                 </p>
                 {informe.fallidos.length > 0 && (
                   <details className="mt-2">
@@ -471,7 +485,7 @@ export default function FiltroCurriculos({ convocatorias, alVencerSesion, alAbri
               </div>
             )}
 
-            <Resultados key={resultado.lote.id} resultado={resultado} alAbrirPostulacion={alAbrirPostulacion} />
+            <Resultados key={`${resultado.lote.id}-${versionResultados}`} resultado={resultado} alAbrirPostulacion={alAbrirPostulacion} />
           </>
         )}
       </div>

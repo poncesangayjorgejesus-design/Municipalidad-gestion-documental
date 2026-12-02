@@ -7,7 +7,7 @@ export function normalizar(valor) {
 
 export function analizarCurriculo(contenido, criterios) {
   const normalizado = normalizar(contenido);
-  const legible = (normalizado.match(/\p{L}/gu) ?? []).length >= 12;
+  const legible = /[\p{L}\p{N}]/u.test(normalizado);
   const cuerpo = ' ' + normalizado + ' ';
   const grupos = criterios.map(({ etiqueta, terminos, obligatorio }) => ({
     etiqueta,
