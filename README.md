@@ -9,9 +9,13 @@ El sistema reúne en un portal web el registro de trámites municipales, la cons
 | **Consulta ciudadana** | Buscar un expediente por su código de 32 caracteres, ver su estado e historial, recibir avisos de cambio, marcarlos como leídos y responder una encuesta cuando el trámite se resuelve. |
 | **Trámites** | Registrar expedientes, estimar el plazo de atención, buscar por código, trámite o área, filtrar por estado o riesgo, consultar la ficha, cambiar el estado según las transiciones permitidas y gestionar PDF de hasta 2 MB. |
 | **Resumen de atención** | Consultar indicadores de expedientes, carga por área y promedio de las encuestas ciudadanas. |
-| **Currículos** | Registrar postulaciones ficticias, verificar evidencias, consultar la orientación del modelo y guardar una decisión humana con su motivo e historial. |
+| **Currículos** | Registrar postulaciones con nombre, verificar evidencias, consultar la orientación del modelo y guardar una decisión humana con su motivo e historial. |
 
 El área del personal requiere una sesión. La consulta ciudadana se abre desde el mismo portal.
+
+## Registrar una postulación
+
+En **Acceso del personal → Currículos**, usa **Registrar postulación** para ingresar el nombre completo de una persona y su convocatoria. El nombre se muestra en **Postulaciones recientes** y en la ficha, junto al puesto y al código. Para las postulaciones de un lote que todavía no tienen nombre, verás el archivo PDF. Las postulaciones anteriores sin PDF ni nombre siguen disponibles con su código.
 
 ## Cargar y filtrar currículos
 
@@ -25,16 +29,17 @@ El filtro busca palabras y frases en el texto de los PDF, pasando por alto las t
 
 ### Actualizar una base existente
 
-El modo Docker demo aplica la migración de forma automática al inicializar una base nueva. Si ya tenías una base, conserva sus datos y aplica una vez `database/05_curriculos_lotes.sql`.
+Docker demo aplica las migraciones al inicializar una base nueva. Si ya tenías el filtro de currículos, aplica `database/06_nombre_postulante.sql` en la misma base para habilitar el nombre. Si vienes de una versión previa al filtro, aplica primero `database/05_curriculos_lotes.sql`. Ambos archivos se pueden volver a ejecutar y conservan los registros.
 
 Si usabas el contenedor de base de la demostración, ejecuta desde la raíz del ZIP actualizado:
 
 ```powershell
 docker compose -f compose.yaml -f compose.demo.yaml up -d --build
 docker compose -f compose.yaml -f compose.demo.yaml exec -T db sh -c 'MYSQL_PWD="$MARIADB_PASSWORD" mariadb -u "$MARIADB_USER" "$MARIADB_DATABASE" < /docker-entrypoint-initdb.d/05_curriculos_lotes.sql'
+docker compose -f compose.yaml -f compose.demo.yaml exec -T db sh -c 'MYSQL_PWD="$MARIADB_PASSWORD" mariadb -u "$MARIADB_USER" "$MARIADB_DATABASE" < /docker-entrypoint-initdb.d/06_nombre_postulante.sql'
 ```
 
-Si usas XAMPP u otro servidor MariaDB, abre la base del proyecto en phpMyAdmin e importa `05_curriculos_lotes.sql` con una cuenta que pueda crear tablas. Docker incorpora `pdftotext` al reconstruir la imagen. Al ejecutar Node.js fuera de Docker, instala Poppler y agrega `pdftotext` al PATH o indica la ruta de su ejecutable en `PDFTOTEXT_PATH`.
+Si usas XAMPP u otro servidor MariaDB, abre la base del proyecto en phpMyAdmin e importa las migraciones pendientes con una cuenta administradora. Docker incorpora `pdftotext` al reconstruir la imagen. Al ejecutar Node.js fuera de Docker, instala Poppler y agrega `pdftotext` al PATH o indica la ruta de su ejecutable en `PDFTOTEXT_PATH`.
 
 ## Arquitectura y tecnologías
 
@@ -122,6 +127,7 @@ Usa esta opción si quieres administrar la base con phpMyAdmin. Si el modo demo 
    | 3 | `database/03_usuario_demo.sql` | Prepara la cuenta de MariaDB que usa el servidor. |
    | 4 | `database/04_datos_demo.sql` | Carga expedientes y postulaciones ficticias. Es opcional. |
    | 5 | `database/05_curriculos_lotes.sql` | Crea las tablas para los lotes y sus PDF. Selecciona la base del proyecto antes de importar. |
+   | 6 | `database/06_nombre_postulante.sql` | Agrega el nombre de la persona a las postulaciones existentes y nuevas. |
 
 3. Crea `.env` si falta. En `compose.yaml`, cambia `DB_HOST` del servicio `web` a `host.docker.internal` y ajusta `DB_PORT` al puerto de MySQL en XAMPP. `DB_USER` y `DB_PASSWORD` deben coincidir con la cuenta preparada en MariaDB. Si esa cuenta ya existía, comprueba su contraseña vigente.
 4. Desde la raíz ejecuta:

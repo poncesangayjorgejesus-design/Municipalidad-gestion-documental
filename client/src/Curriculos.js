@@ -11,7 +11,7 @@ export default function Curriculos({ alVencerSesion }) {
   const [actualizacion, setActualizacion] = useState(0);
   const [errorCarga, setErrorCarga] = useState('');
   const [errorRegistro, setErrorRegistro] = useState('');
-  const [codigoNuevo, setCodigoNuevo] = useState('');
+  const [registroNuevo, setRegistroNuevo] = useState(null);
   const [postulacionAbierta, setPostulacionAbierta] = useState(null);
 
   useEffect(() => {
@@ -34,13 +34,14 @@ export default function Curriculos({ alVencerSesion }) {
           return;
         }
 
-        if (!respuesta.ok) throw new Error('Error al cargar las postulaciones');
-
-        const resultado = await respuesta.json();
+        const resultado = await respuesta.json().catch(() => null);
+        if (!respuesta.ok || !resultado) {
+          throw new Error(resultado?.mensaje || 'No se pudieron cargar las postulaciones. Pulsa Actualizar para reintentar.');
+        }
         if (!solicitud.signal.aborted) setDatos(resultado);
-      } catch {
+      } catch (problema) {
         if (!solicitud.signal.aborted) {
-          setErrorCarga('No se pudieron cargar las postulaciones. Pulsa Actualizar para reintentar.');
+          setErrorCarga(problema.message);
         }
       } finally {
         if (!solicitud.signal.aborted) setCargando(false);
@@ -63,10 +64,11 @@ export default function Curriculos({ alVencerSesion }) {
     const formulario = evento.currentTarget;
     const campos = new FormData(formulario);
     const convocatoriaId = Number(campos.get('convocatoria'));
+    const nombre = String(campos.get('nombre_postulante') ?? '').trim();
 
     setGuardando(true);
     setErrorRegistro('');
-    setCodigoNuevo('');
+    setRegistroNuevo(null);
 
     try {
       const respuesta = await fetch(ruta, {
@@ -75,7 +77,7 @@ export default function Curriculos({ alVencerSesion }) {
           Accept: 'application/json',
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ convocatoria_id: convocatoriaId }),
+        body: JSON.stringify({ convocatoria_id: convocatoriaId, nombre_postulante: nombre }),
       });
 
       if (respuesta.status === 401) {
@@ -90,7 +92,7 @@ export default function Curriculos({ alVencerSesion }) {
       }
 
       formulario.reset();
-      setCodigoNuevo(resultado.codigo);
+      setRegistroNuevo(resultado);
       actualizar();
     } catch (problema) {
       setErrorRegistro(problema.message || 'No se pudo conectar con el servidor.');
@@ -128,12 +130,6 @@ export default function Curriculos({ alVencerSesion }) {
         )}
         {errorCarga && <p className="alert alert-danger" role="alert">{errorCarga}</p>}
 
-        {codigoNuevo && (
-          <p className="alert alert-success" role="status">
-            Postulación registrada. Código <code>{codigoNuevo}</code>
-          </p>
-        )}
-
         {datos && (
           <FiltroCurriculos
             convocatorias={datos.convocatorias}
@@ -144,17 +140,33 @@ export default function Curriculos({ alVencerSesion }) {
         )}
 
         {datos && (
-          <div className="row g-4">
+          <div className="row g-4" id="registro-postulacion">
             <div className="col-lg-5">
               <section className="card portada-yau shadow-sm">
                 <div className="card-body p-3 p-md-4">
-                  <h2 className="h5 mb-3">Registrar postulación ficticia</h2>
+                  <h2 className="h5 mb-3">Registrar postulación</h2>
+
+                  {registroNuevo && (
+                    <div className="alert alert-success" role="status">
+                      <strong>{registroNuevo.nombre_postulante}</strong> quedó registrado.
+                      <div>Código <code>{registroNuevo.codigo}</code></div>
+                    </div>
+                  )}
 
                   {datos.convocatorias.length === 0 ? (
                     <p className="text-body-secondary mb-0">No hay convocatorias disponibles.</p>
                   ) : (
                     <form onSubmit={registrar}>
                       <fieldset disabled={cargando || guardando || Boolean(errorCarga)}>
+                        <label className="form-label" htmlFor="nombre-postulante">Nombre completo</label>
+                        <input
+                          className="form-control mb-3"
+                          id="nombre-postulante"
+                          name="nombre_postulante"
+                          placeholder="Nombres y apellidos"
+                          maxLength={120}
+                          required
+                        />
                         <label className="form-label" htmlFor="convocatoria">
                           Convocatoria
                         </label>
@@ -162,7 +174,7 @@ export default function Curriculos({ alVencerSesion }) {
                           className="form-select mb-3"
                           id="convocatoria"
                           name="convocatoria"
-                          defaultValue=""
+                          defaultValue={datos.convocatorias.length === 1 ? datos.convocatorias[0].id : ''}
                           required
                         >
                           <option value="" disabled>Selecciona una convocatoria</option>
@@ -203,14 +215,17 @@ export default function Curriculos({ alVencerSesion }) {
                           className="list-group-item px-0 d-flex flex-wrap align-items-center justify-content-between gap-2"
                           key={postulacion.id}
                         >
-                          <button
-                            className="btn btn-link p-0 text-start fw-semibold"
-                            type="button"
-                            disabled={guardando}
-                            onClick={() => setPostulacionAbierta(postulacion.id)}
-                          >
-                            {postulacion.puesto}
-                          </button>
+                          <div className="text-break">
+                            <button
+                              className="btn btn-link p-0 text-start fw-semibold"
+                              type="button"
+                              disabled={guardando}
+                              onClick={() => setPostulacionAbierta(postulacion.id)}
+                            >
+                              {postulacion.nombre_postulante || postulacion.nombre_archivo || 'Postulación sin nombre'}
+                            </button>
+                            <small className="d-block text-body-secondary">{postulacion.puesto}</small>
+                          </div>
                           <code>{postulacion.codigo}</code>
                         </li>
                       ))}

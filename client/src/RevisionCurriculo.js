@@ -176,9 +176,11 @@ export default function RevisionCurriculo({ id, alVolver, alVencerSesion }) {
 
       {datos && (
         <>
-          <h1 className="h3 mb-1">{datos.postulacion.puesto}</h1>
+          <h1 className="h3 mb-1">
+            {datos.postulacion.nombre_postulante || datos.postulacion.nombre_archivo || 'Postulación sin nombre'}
+          </h1>
           <p className="text-body-secondary mb-4">
-            Código de postulación <code>{datos.postulacion.codigo}</code>
+            {datos.postulacion.puesto} · Código <code>{datos.postulacion.codigo}</code>
           </p>
 
           <section className="card portada-yau shadow-sm mb-4" aria-labelledby="titulo-requisitos">

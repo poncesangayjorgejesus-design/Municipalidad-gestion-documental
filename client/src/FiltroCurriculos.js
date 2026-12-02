@@ -279,6 +279,7 @@ export default function FiltroCurriculos({ convocatorias, alVencerSesion, alAbri
       setConvocatoria('');
       setRequisitos([]);
       formulario.reset();
+      formulario.closest('details')?.removeAttribute('open');
     } catch (problema) {
       if (!solicitud.signal.aborted) setError(problema.message);
     } finally {
@@ -352,7 +353,10 @@ export default function FiltroCurriculos({ convocatorias, alVencerSesion, alAbri
     <section className="card portada-yau shadow-sm mb-4" aria-labelledby="cv-titulo">
       <div className="card-body p-3 p-md-4">
         <h2 className="h5" id="cv-titulo">Carga y filtro de currículos</h2>
-        <p className="text-body-secondary">Define los criterios de la convocatoria antes de cargar hasta 250 PDF por lote.</p>
+        <p className="text-body-secondary">
+          Para varios PDF, elige los criterios de búsqueda y carga los archivos.
+          Para agregar una sola persona, ve a <a href="#registro-postulacion">Registrar postulación</a>.
+        </p>
         {error && <p role="alert" className="alert alert-danger">{error}</p>}
 
         <div className="mb-3">
@@ -368,8 +372,8 @@ export default function FiltroCurriculos({ convocatorias, alVencerSesion, alAbri
           </select>
         </div>
 
-        <details className="border rounded p-3 mb-3" open={!resultado ? true : undefined}>
-          <summary className="fw-semibold">Crear lote y elegir criterios</summary>
+        <details className="border rounded p-3 mb-3">
+          <summary className="fw-semibold">1. Crear lote y elegir criterios</summary>
           <form className="mt-3" onSubmit={crearLote}>
             <fieldset disabled={ocupado}>
               <div className="row g-3 mb-3">
@@ -433,13 +437,13 @@ export default function FiltroCurriculos({ convocatorias, alVencerSesion, alAbri
           <>
             <form className="border rounded p-3" onSubmit={subirArchivos} key={resultado.lote.id}>
               <fieldset disabled={ocupado}>
-                <label className="form-label fw-semibold" htmlFor="cv-pdfs">Agregar PDF a {resultado.lote.nombre}</label>
+                <label className="form-label fw-semibold" htmlFor="cv-pdfs">2. Agregar PDF a {resultado.lote.nombre}</label>
                 <div className="input-group">
                   <input className="form-control" type="file" name="pdfs" id="cv-pdfs"
                     accept=".pdf,application/pdf" multiple required />
                   <button type="submit" className="btn btn-primary">Cargar y filtrar</button>
                 </div>
-                <p className="form-text mb-0">Hasta 5 MB por PDF. Las coincidencias de texto sirven para orientar la revisión del personal.</p>
+                <p className="form-text mb-0">Selecciona hasta 250 archivos de 5 MB cada uno. Podrás abrir el PDF original desde los resultados.</p>
               </fieldset>
             </form>
 
